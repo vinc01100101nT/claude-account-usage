@@ -2,7 +2,8 @@
 
 A Claude Code add-on that shows every Claude account you have signed in to on this computer above the prompt:
 each one's 5-hour and weekly usage with when they reset, and its free resets. Buttons let you switch to another
-account, refresh, sort by reset time, hide the list, and use a free reset (it asks you to confirm first).
+account, remove a saved account, refresh, sort by reset time, hide the list, and use a free reset (removing and using a
+reset ask you to confirm first).
 
 An account appears after you `/login` to it once. The numbers refresh every minute and after every reply, and all
 open sessions share one fetch.

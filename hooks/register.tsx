@@ -20,6 +20,7 @@ const isRefreshing = atom({ plugin: 'account-usage', key: 'isRefreshing' } as co
 const sortBy = atom({ plugin: 'account-usage', key: 'sortBy' } as const, '')
 const confirmingReset = atom({ plugin: 'account-usage', key: 'confirmingReset' } as const, '')
 const resettingFor = atom({ plugin: 'account-usage', key: 'resettingFor' } as const, '')
+const confirmingRemove = atom({ plugin: 'account-usage', key: 'confirmingRemove' } as const, '')
 
 type Host = Parameters<Hook<'session.start'>>[0]
 type Json = Record<string, any>
@@ -301,6 +302,23 @@ async function useReset($: Host, email: string) {
   }
 }
 
+// Forget a saved account: its file in ~/.claude/accounts goes. The signed-in one is saved again on every refresh, so it stays.
+async function removeAccount($: Host, email: string) {
+  await update($, confirmingRemove, () => '')
+  const me = await current($).then(c => c.account.emailAddress as string).catch(() => null)
+  if (me === email) {
+    $.ui.toast(`Not removed: ${email} is signed in. Switch to another account first.`, { timeoutMs: 8000 })
+    return
+  }
+  try {
+    await $.fs.remove(`${(await paths($)).store}/${email}.json`)
+    $.ui.toast(`Removed ${email}`, { timeoutMs: 8000 })
+  } catch (e) {
+    $.ui.toast(`Not removed: ${errorText(e)}`, { timeoutMs: 8000 })
+  }
+  await refresh($)
+}
+
 function usageColor(percent: number) {
   return percent <= 40 ? 'success' : percent <= 80 ? 'warning' : 'error'
 }
@@ -330,6 +348,7 @@ export const register: Register = on => {
     await update($, isRefreshing, () => false)
     await update($, confirmingReset, () => '')
     await update($, resettingFor, () => '')
+    await update($, confirmingRemove, () => '')
     void refresh($)
     $.clock.every(EVERY_MS, () => void refresh($))
     return next(e)
@@ -356,6 +375,7 @@ export const register: Register = on => {
     const sortLabel = await read($, sortBy)
     const confirming = await read($, confirmingReset)
     const resetting = await read($, resettingFor)
+    const removing = await read($, confirmingRemove)
     const sortButton = (label: string, text: string) =>
       sortLabel === label ? (
         <Text key={label} dimColor>{` ${text} (sorted)`}</Text>
@@ -392,6 +412,15 @@ export const register: Register = on => {
                 <Text dimColor> Switching…</Text>
               ) : busy ? null : (
                 <Button key="switch" label="Switch" onPress={() => void switchTo($, account.email)} />
+              )}
+              {account.signedIn || busy === account.email ? null : removing === account.email ? (
+                <Box key="confirm-remove">
+                  <Text color="warning"> Remove this account? </Text>
+                  <Button key="yes-remove" label="Yes, remove it" onPress={() => void removeAccount($, account.email)} />
+                  <Button key="cancel-remove" label="Cancel" onPress={() => void update($, confirmingRemove, () => '')} />
+                </Box>
+              ) : (
+                <Button key="remove" label="Remove" onPress={() => void update($, confirmingRemove, () => account.email)} />
               )}
             </Box>
             {account.error ? <Text dimColor>{'   ' + account.error}</Text> : null}
